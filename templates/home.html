@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Home - Doctor App</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body>
+<div class="container mt-3">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2>Welcome</h2>
+        <button class="btn btn-danger" onclick="logout()">Logout</button>
+    </div>
+
+    <!-- Dashboard Cards -->
+    <div id="dashboard" class="row mb-4"></div>
+
+    <!-- Appointment List -->
+    <h4>My Appointments</h4>
+    <table class="table table-bordered" id="appointmentsTable">
+        <thead class="table-dark">
+            <tr>
+                <th>Serial</th>
+                <th>Doctor ID</th>
+                <th>Date</th>
+                <th>Status</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+</div>
+
+<script>
+const token = localStorage.getItem("access_token");
+
+// Logout
+function logout(){
+    localStorage.removeItem("access_token");
+    window.location.href = "/auth/login-page";
+}
+
+// Decode token
+function getPayload() {
+    const base64Url = token.split('.')[1];
+    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+    const jsonPayload = decodeURIComponent(atob(base64).split('').map(c => {
+        return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+    }).join(''));
+    return JSON.parse(jsonPayload);
+}
+
+const payload = getPayload();
+
+// Load dashboard cards
+async function loadDashboard() {
+    const res = await fetch("/patient/stats", { headers: { "Authorization": "Bearer " + token } });
+    const stats = await res.json();
+    const dashboard = document.getElementById("dashboard");
+    dashboard.innerHTML = `
+        <div class="col-md-4 mb-3">
+            <div class="card p-3">
+                <h5>Total Appointments</h5>
+                <p>${stats.total}</p>
+            </div>
+        </div>
+        <div class="col-md-4 mb-3">
+            <div class="card p-3">
+                <h5>Upcoming</h5>
+                <p>${stats.upcoming}</p>
+            </div>
+        </div>
+        <div class="col-md-4 mb-3">
+            <div class="card p-3">
+                <h5>Completed</h5>
+                <p>${stats.completed}</p>
+            </div>
+        </div>
+    `;
+}
+
+// Load appointments table
+async function loadAppointments() {
+    const res = await fetch("/patient/appointments-list", { headers: { "Authorization": "Bearer " + token } });
+    const data = await res.json();
+    const tbody = document.querySelector("#appointmentsTable tbody");
+    tbody.innerHTML = "";
+
+    data.forEach(app => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+            <td>${app.serial}</td>
+            <td>${app.doctor_id}</td>
+            <td><input type="date" value="${app.appointment_date}" id="date-${app.id}" class="form-control"></td>
+            <td>${app.status}</td>
+            <td>
+                <button class="btn btn-success btn-sm" onclick="updateAppointment(${app.id})">Update</button>
+                <button class="btn btn-danger btn-sm" onclick="deleteAppointment(${app.id})">Delete</button>
+            </td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+// Update appointment
+async function updateAppointment(id){
+    const date = document.getElementById(`date-${id}`).value;
+    const res = await fetch(`/patient/appointments/${id}`, {
+        method: "PUT",
+        headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
+        body: JSON.stringify({ appointment_date: date })
+    });
+
+    if(res.ok){
+        alert("Appointment updated successfully");
+        loadAppointments();
+        loadDashboard();
+    } else {
+        const err = await res.json();
+        alert(err.detail || "Failed to update");
+    }
+}
+
+// Delete appointment
+async function deleteAppointment(id){
+    if(!confirm("Are you sure?")) return;
+
+    const res = await fetch(`/patient/appointments/${id}`, {
+        method: "DELETE",
+        headers: { "Authorization": "Bearer " + token }
+    });
+
+    if(res.ok){
+        alert("Deleted successfully");
+        loadAppointments();
+        loadDashboard();
+    } else {
+        const err = await res.json();
+        alert(err.detail || "Failed to delete");
+    }
+}
+
+// Initialize
+loadDashboard();
+loadAppointments();
+</script>
+</body>
+</html>
